@@ -127,5 +127,5 @@ func main() {
 
 	shell.WaitForSignal()
 
-	dahua.Shutdown()
+	app.Shutdown()
 }
