@@ -2,6 +2,7 @@
 package tunnel
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"math/rand"
@@ -212,12 +213,13 @@ func New(cfg Config) (*Tunnel, error) {
 		t.errorf = cfg.Error
 	}
 
+	// Start heartbeat first: it sets heartbeatTicker, which Close reads, and
+	// any goroutine below can close the tunnel
+	t.startHeartbeat()
+
 	// Start reader goroutine
 	go t.reader()
 	go t.retransmitter()
-
-	// Start heartbeat
-	t.startHeartbeat()
 
 	// Start loss reporter
 	go t.reportLoss()
@@ -558,12 +560,6 @@ func (t *Tunnel) Close() error {
 		t.heartbeatTicker.Stop()
 	}
 
-	t.ackMu.Lock()
-	if t.ackTimer != nil {
-		t.ackTimer.Stop()
-	}
-	t.ackMu.Unlock()
-
 	// Collect active realms and swap the map to nil so concurrent Dial calls
 	// hit ErrTunnelClosed instead of writing to the map we're tearing down.
 	t.realmsMu.Lock()
@@ -571,12 +567,18 @@ func (t *Tunnel) Close() error {
 	t.realms = nil
 	t.realmsMu.Unlock()
 
-	// Wake every realm first. A realm can own sendPermit in a blocked write;
-	// waiting to send another realm's DISC before signaling it would deadlock
-	// shutdown.
+	// Wake every realm first. A realm can own sendPermit in a blocked write,
+	// and both the DISCs below and an ACK holding ackMu wait for that permit.
 	for _, conn := range realms {
 		conn.signalClosed()
 	}
+
+	t.ackMu.Lock()
+	if t.ackTimer != nil {
+		t.ackTimer.Stop()
+	}
+	t.ackMu.Unlock()
+
 	for id := range realms {
 		_ = t.sendPacket(ptcp.NewStatusBody(id, ptcp.StatusDisconnect))
 	}
@@ -1265,7 +1267,10 @@ func (c *Conn) Write(p []byte) (n int, err error) {
 		}
 		p = p[len(chunk):]
 
-		if err := c.tunnel.sendPacketFor(ptcp.NewPayloadBody(c.realmID, chunk), c); err != nil {
+		// The body stays queued for retransmission after Write returns, when
+		// the caller is free to reuse p.
+		body := ptcp.NewPayloadBody(c.realmID, bytes.Clone(chunk))
+		if err := c.tunnel.sendPacketFor(body, c); err != nil {
 			return n, err
 		}
 		n += len(chunk)
