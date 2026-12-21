@@ -29,3 +29,7 @@ node_modules
 package-lock.json
 AGENTS.md
 CLAUDE.md
+
+# Packet captures from protocol reverse-engineering
+*.pcap
+*.pcapng

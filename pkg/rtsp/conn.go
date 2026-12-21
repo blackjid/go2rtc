@@ -31,7 +31,8 @@ type Conn struct {
 	PacketSize  uint16
 	SessionName string
 	Timeout     time.Duration
-	Transport   string // custom transport support, ex. RTSP over WebSocket
+	Transport   string        // custom transport support, ex. RTSP over WebSocket
+	CmdTimeout  time.Duration // read and write deadline of RTSP commands, 0 - core.ConnDeadline
 
 	URL *url.URL
 
@@ -40,6 +41,7 @@ type Conn struct {
 	auth        *tcp.Auth
 	backchannel *Conn // separate session for backchannel, added while playing
 	conn        net.Conn
+	dialConn    func() (net.Conn, error) // from NewClientWithDialer, replaces the connect in Dial
 	keepalive   int
 	mode        core.Mode
 	playOK      atomic.Bool
@@ -357,6 +359,13 @@ func (c *Conn) handleRawPacket(channel byte, buf []byte) error {
 	return nil
 }
 
+func (c *Conn) cmdTimeout() time.Duration {
+	if c.CmdTimeout > 0 {
+		return c.CmdTimeout
+	}
+	return core.ConnDeadline
+}
+
 func (c *Conn) WriteRequest(req *tcp.Request) error {
 	if req.Proto == "" {
 		req.Proto = ProtoRTSP
@@ -394,7 +403,7 @@ func (c *Conn) WriteRequest(req *tcp.Request) error {
 }
 
 func (c *Conn) ReadRequest() (*tcp.Request, error) {
-	if err := c.conn.SetReadDeadline(time.Now().Add(core.ConnDeadline)); err != nil {
+	if err := c.conn.SetReadDeadline(time.Now().Add(c.cmdTimeout())); err != nil {
 		return nil, err
 	}
 	return tcp.ReadRequest(c.reader)
@@ -439,11 +448,11 @@ func (c *Conn) WriteResponse(res *tcp.Response) error {
 }
 
 func (c *Conn) ReadResponse() (*tcp.Response, error) {
-	return readResponse(c.conn, c.reader)
+	return readResponse(c.conn, c.reader, c.cmdTimeout())
 }
 
-func readResponse(conn net.Conn, reader *bufio.Reader) (*tcp.Response, error) {
-	if err := conn.SetReadDeadline(time.Now().Add(core.ConnDeadline)); err != nil {
+func readResponse(conn net.Conn, reader *bufio.Reader, timeout time.Duration) (*tcp.Response, error) {
+	if err := conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
 		return nil, err
 	}
 	return tcp.ReadResponse(reader)
@@ -457,7 +466,7 @@ func (c *Conn) write(b []byte) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 
-	err := c.conn.SetWriteDeadline(time.Now().Add(core.ConnDeadline))
+	err := c.conn.SetWriteDeadline(time.Now().Add(c.cmdTimeout()))
 
 	if err == nil {
 		var n int

@@ -51,7 +51,7 @@ func TestTimeout(t *testing.T) {
 		defer peer.Close()
 
 		started := time.Now()
-		_, err := readResponse(conn, bufio.NewReader(conn))
+		_, err := readResponse(conn, bufio.NewReader(conn), core.ConnDeadline)
 		if err, want := err, os.ErrDeadlineExceeded; !errors.Is(err, want) {
 			t.Fatalf("error = %v, want %v", err, want)
 		}

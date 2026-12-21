@@ -19,7 +19,8 @@ func (c *Conn) addBackchannel(media *core.Media, track *core.Receiver) (err erro
 		return errors.New("rtsp: backchannel session already exists")
 	}
 
-	bc := NewClient(c.uri)
+	bc := NewClientWithDialer(c.uri, c.dialConn)
+	bc.CmdTimeout = c.CmdTimeout
 	bc.Backchannel = true
 	bc.PacketSize = c.PacketSize
 	bc.Timeout = c.Timeout
