@@ -97,6 +97,7 @@ func Handshake(opts HandshakeOptions) (result *HandshakeResult, err error) {
 		return nil, fmt.Errorf("failed to create main client: %w", err)
 	}
 	mainClient.deadline = deadline
+	mainClient.trace = opts.trace
 
 	if err = mainClient.Connect(MainServer, MainPort); err != nil {
 		return nil, fmt.Errorf("failed to connect to main server: %w", err)
@@ -140,6 +141,7 @@ func Handshake(opts HandshakeOptions) (result *HandshakeResult, err error) {
 		return nil, fmt.Errorf("failed to create p2p client: %w", err)
 	}
 	p2pClient.deadline = deadline
+	p2pClient.trace = opts.trace
 
 	if err = p2pClient.Connect(p2pHost, p2pPort); err != nil {
 		return nil, fmt.Errorf("failed to connect to p2p server: %w", err)
@@ -201,6 +203,7 @@ func Handshake(opts HandshakeOptions) (result *HandshakeResult, err error) {
 		return nil, fmt.Errorf("failed to create device client: %w", err)
 	}
 	deviceClient.deadline = deadline
+	deviceClient.trace = opts.trace
 
 	if err = deviceClient.Connect(MainServer, MainPort); err != nil {
 		return nil, fmt.Errorf("failed to connect device client: %w", err)

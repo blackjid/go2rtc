@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,6 +29,11 @@ const (
 
 	// DefaultTimeout bounds each request/response exchange with the cloud.
 	DefaultTimeout = 10 * time.Second
+
+	// resendAfter is how long a request may go unanswered before it is sent
+	// again, doubling each time. The cloud answers most requests in 60ms and
+	// the slowest seen took 600ms, so a longer wait means a lost datagram.
+	resendAfter = time.Second
 
 	// DefaultHandshakeBudget bounds a whole handshake. A healthy one takes about
 	// three seconds; this leaves room for a slow cloud without letting a
@@ -149,6 +155,10 @@ type UDPClient struct {
 	raddr   *net.UDPAddr
 	timeout time.Duration
 	cseq    uint32
+
+	// request repeats the outstanding request, nil once it is answered.
+	request func() error
+	trace   func(format string, v ...any)
 
 	// deadline, when set, caps every read: the handshake's overall budget.
 	deadline time.Time
@@ -299,10 +309,14 @@ func generateAuth() string {
 		Username, digest, nonce, currDate)
 }
 
-// Request sends a DH HTTP request
+// Request sends a DH HTTP request. Read repeats it until it is answered.
 func (c *UDPClient) Request(path string, body string) error {
 	c.cseq++
+	c.request = func() error { return c.sendRequest(path, body) }
+	return c.request()
+}
 
+func (c *UDPClient) sendRequest(path string, body string) error {
 	method := "DHGET"
 	if body != "" {
 		method = "DHPOST"
@@ -316,13 +330,62 @@ func (c *UDPClient) Request(path string, body string) error {
 	return c.Send([]byte(req))
 }
 
-// Read reads and parses a DH HTTP response
+// Read reads and parses the response to the last Request, repeating the request
+// while it goes unanswered. An interim response (100) counts as an answer.
 func (c *UDPClient) Read() (*Response, error) {
-	data, err := c.Recv(c.timeout)
-	if err != nil {
-		return nil, err
+	end := time.Now().Add(c.timeout)
+	if !c.deadline.IsZero() && c.deadline.Before(end) {
+		end = c.deadline
 	}
-	return ParseResponse(string(data))
+	interval := resendAfter
+	resendAt := time.Now().Add(interval)
+
+	for {
+		wait := time.Until(end)
+		if wait <= 0 {
+			return nil, os.ErrDeadlineExceeded
+		}
+		if c.request != nil {
+			// at least 1ms, because Recv takes zero for no timeout
+			wait = min(wait, max(time.Until(resendAt), time.Millisecond))
+		}
+
+		data, err := c.Recv(wait)
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			if c.request == nil || time.Until(end) <= 0 {
+				return nil, err
+			}
+			if c.trace != nil {
+				c.trace("no answer from %s, resending request cseq=%d", c.raddr, c.cseq)
+			}
+			if err = c.request(); err != nil {
+				return nil, err
+			}
+			interval *= 2
+			resendAt = time.Now().Add(interval)
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+
+		res, err := ParseResponse(string(data))
+		if err != nil {
+			return nil, err
+		}
+		if !c.answers(res) {
+			continue // ex. second answer to a request that was sent twice
+		}
+		c.request = nil
+		return res, nil
+	}
+}
+
+// answers reports whether res belongs to the last request. A response without
+// a usable CSeq is accepted: rejecting it would fail the handshake.
+func (c *UDPClient) answers(res *Response) bool {
+	cseq, err := strconv.ParseUint(res.Headers["CSeq"], 10, 32)
+	return err != nil || cseq == 0 || uint32(cseq) == c.cseq
 }
 
 // ReadRaw reads raw data
