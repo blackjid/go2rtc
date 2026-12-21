@@ -555,3 +555,51 @@ func TestAutoKeyframeUniFiProtectAfterRedirect(t *testing.T) {
 		t.Fatalf("conn.Keyframe = %q, want %q", got, KeyframeReSETUP)
 	}
 }
+
+// #keyframe=play repeats PLAY on the running session, without a second one
+func TestRequestKeyframePlay(t *testing.T) {
+	cam := newFakeCamera(t, -1)
+	defer cam.ln.Close()
+
+	conn := NewClient("rtsp://" + cam.ln.Addr().String() + "/stream")
+	conn.Keyframe = KeyframePLAY
+	if err := conn.Dial(); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Describe(); err != nil {
+		t.Fatal(err)
+	}
+
+	var video *core.Media
+	for _, media := range conn.Medias {
+		if media.Kind == core.KindVideo {
+			video = media
+		}
+	}
+	track, err := conn.GetTrack(video, video.Codecs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// not playing yet: a PLAY here would break the handshake
+	conn.RequestKeyframe()
+	if got := cam.methods(0); slices.Contains(got, MethodPlay) {
+		t.Fatalf("methods before Start = %v, want no PLAY", got)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- conn.Start() }()
+	waitPlayed(t, cam)
+
+	// keepalive writes from another goroutine during PLAY
+	go func() { _ = conn.WriteRequest(&tcp.Request{Method: MethodOptions, URL: conn.URL}) }()
+
+	conn.keyframeNext.Store(0)
+	track.RequestKeyframe()
+	if got := waitPlayed(t, cam); got != 0 {
+		t.Fatalf("keyframe PLAY in session %d, want 0", got)
+	}
+
+	_ = conn.Stop()
+	<-done
+}

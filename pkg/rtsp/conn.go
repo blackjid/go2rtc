@@ -48,7 +48,7 @@ type Conn struct {
 	playErr     error
 	reader      *bufio.Reader
 	redirects   int
-	sequence    int
+	sequence    atomic.Uint32
 	session     string
 	uri         string
 
@@ -375,10 +375,9 @@ func (c *Conn) WriteRequest(req *tcp.Request) error {
 		req.Header = make(map[string][]string)
 	}
 
-	c.sequence++
 	// important to send case sensitive CSeq
 	// https://github.com/AlexxIT/go2rtc/issues/7
-	req.Header["CSeq"] = []string{strconv.Itoa(c.sequence)}
+	req.Header["CSeq"] = []string{strconv.FormatUint(uint64(c.sequence.Add(1)), 10)}
 
 	c.auth.Write(req)
 
