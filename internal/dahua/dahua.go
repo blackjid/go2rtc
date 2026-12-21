@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -157,7 +158,13 @@ func shutdown() {
 }
 
 func dahuaHandler(rawURL string) (core.Producer, error) {
-	// Parse dahua://user:pass@SERIAL?channel=1&subtype=0
+	// Parse dahua://user:pass@SERIAL?channel=1&subtype=0#keyframe=play
+	rawURL, rawOptions, _ := strings.Cut(rawURL, "#")
+	opts, err := parseOptions(rawOptions)
+	if err != nil {
+		return nil, err
+	}
+
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid dahua URL: %w", err)
@@ -221,7 +228,7 @@ func dahuaHandler(rawURL string) (core.Producer, error) {
 
 	var lastErr error
 	for i := 0; i < maxAttempts; i++ {
-		conn, err := dahuaDial(ctx, serial, user, pass, channel, subtype, p2pPort, maxRealms, settle)
+		conn, err := dahuaDial(ctx, serial, user, pass, channel, subtype, p2pPort, maxRealms, settle, opts)
 		if err == nil {
 			return conn, nil
 		}
@@ -253,6 +260,25 @@ func dahuaHandler(rawURL string) (core.Producer, error) {
 	return nil, lastErr
 }
 
+// options are the RTSP options after # in the source, as in rtsp:// sources.
+type options struct {
+	keyframe string
+}
+
+func parseOptions(raw string) (opts options, err error) {
+	query := streams.ParseQuery(raw)
+
+	switch opts.keyframe = query.Get("keyframe"); opts.keyframe {
+	case "", rtsp.KeyframeNone, rtsp.KeyframePLAY:
+	default:
+		// resetup and replay open a realm for every request, outside the
+		// negotiate lock
+		return opts, fmt.Errorf("unsupported keyframe %q", opts.keyframe)
+	}
+
+	return opts, nil
+}
+
 // parseNegotiateSettle resolves the per-stream pacing override, falling back
 // to the module default. An explicit zero hands the decision to the library.
 func parseNegotiateSettle(s string) (time.Duration, error) {
@@ -266,7 +292,7 @@ func parseNegotiateSettle(s string) (time.Duration, error) {
 	return d, nil
 }
 
-func dahuaDial(parent context.Context, serial, user, pass, channel, subtype string, p2pPort, maxRealms int, settle time.Duration) (core.Producer, error) {
+func dahuaDial(parent context.Context, serial, user, pass, channel, subtype string, p2pPort, maxRealms int, settle time.Duration, opts options) (core.Producer, error) {
 	client, err := sessions.Acquire(dahua.Config{
 		Serial:          serial,
 		Username:        user,
@@ -319,6 +345,12 @@ func dahuaDial(parent context.Context, serial, user, pass, channel, subtype stri
 	conn.UserAgent = app.UserAgent
 	conn.Timeout = 15 * time.Second
 	conn.CmdTimeout = rtspCmdTimeout
+	conn.Keyframe = opts.keyframe
+	conn.Listen(func(msg any) {
+		if s, ok := msg.(string); ok {
+			log.Debug().Str("serial", serial).Str("channel", channel).Msgf("[dahua] %s", s)
+		}
+	})
 
 	if err := conn.Dial(); err != nil {
 		finishNegotiate()

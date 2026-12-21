@@ -21,6 +21,18 @@ streams:
 
 Streams are discoverable from the `/add.html` page by serial and channel count.
 
+### Keyframes
+
+A viewer that joins a running stream waits for the camera's next keyframe. With
+`#keyframe=play` go2rtc asks for one, by repeating `PLAY` on the current RTSP
+session, when a viewer joins or a WebRTC viewer loses packets. Requests are at
+least a second apart. Off by default: only some Dahua devices respond to it.
+
+```yaml
+streams:
+  camera1: dahua://username:password@SERIAL?channel=1&subtype=0#keyframe=play
+```
+
 ## Tuning
 
 - `max_realms` caps how many streams share one P2P tunnel; beyond the cap an
