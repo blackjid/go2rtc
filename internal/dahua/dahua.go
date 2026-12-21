@@ -27,8 +27,8 @@ import (
 const negotiateLockTimeout = 90 * time.Second
 
 // dialBudget bounds a whole dahuaHandler call, across its attempts. The
-// caller holds the stream's producer lock throughout, so stopping the stream
-// waits on it too.
+// caller holds the stream's producer lock on the first dial (not on a
+// reconnect), so stopping the stream waits on it too.
 const dialBudget = 2 * time.Minute
 
 // negotiateHoldGrace is how long a dialed producer keeps the negotiate lock
