@@ -124,4 +124,6 @@ func main() {
 	}
 
 	shell.WaitForSignal()
+
+	app.Shutdown()
 }

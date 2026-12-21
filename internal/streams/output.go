@@ -24,7 +24,9 @@ func Start() {
 		return
 	}
 
-	if err := output(app.Output, os.Stdin, os.Stdout); err != nil {
+	err := output(app.Output, os.Stdin, os.Stdout)
+	app.Shutdown()
+	if err != nil {
 		log.Fatal().Err(err).Send()
 	}
 	os.Exit(0)
