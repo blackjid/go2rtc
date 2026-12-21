@@ -32,6 +32,16 @@ func NewClient(uri string) *Conn {
 	}
 }
 
+// NewClientWithDialer creates an RTSP client that obtains its transport from
+// dial instead of Dial's TCP/WebSocket logic. dial is called on every Dial,
+// so Reconnect gets a fresh connection rather than reusing a dead one. The
+// uri is still parsed for RTSP path, auth credentials, and request routing.
+func NewClientWithDialer(uri string, dial func() (net.Conn, error)) *Conn {
+	c := NewClient(uri)
+	c.dialConn = dial
+	return c
+}
+
 func (c *Conn) Dial() (err error) {
 	// A new connection must negotiate its own transports.
 	// Do not carry the previous session's PLAY acknowledgement over.
@@ -43,8 +53,11 @@ func (c *Conn) Dial() (err error) {
 
 	var conn net.Conn
 
-	switch c.Transport {
-	case "", "tcp", "udp":
+	switch {
+	case c.dialConn != nil:
+		conn, err = c.dialConn()
+		c.Protocol = "rtsp+tcp"
+	case c.Transport == "", c.Transport == "tcp", c.Transport == "udp":
 		timeout := c.Timeout
 		if timeout == 0 {
 			timeout = core.ConnDialTimeout

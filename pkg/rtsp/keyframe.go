@@ -84,7 +84,8 @@ func (c *Conn) keyframeSession() error {
 	uri := c.uri
 	c.stateMu.Unlock()
 
-	h := NewClient(uri)
+	h := NewClientWithDialer(uri, c.dialConn)
+	h.CmdTimeout = c.CmdTimeout
 	h.UserAgent = c.UserAgent
 	h.Timeout = c.Timeout
 
