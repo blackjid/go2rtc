@@ -29,6 +29,7 @@ Some formats and protocols go2rtc supports exclusively. They have no equivalent 
 | Net (pub)  | webrtc*      | webrtc          | webrtc  | h264, pcm_alaw, pcm_mulaw, opus | pcm_alaw, pcm_mulaw | `webrtc:`     |
 | Net (pub)  | yuv4mpegpipe | http, tcp, pipe | http    | rawvideo                        |                     | `http:`       |
 | Net (priv) | bubble       | http            |         | h264, hevc, pcm_alaw            |                     | `bubble:`     |
+| Net (priv) | dahua        | udp             |         | same as rtsp                    |                     | `dahua:`      |
 | Net (priv) | doorbird     | http            |         |                                 |                     | `doorbird:`   |
 | Net (priv) | dvrip        | tcp             |         | h264, hevc, pcm_alaw, pcm_mulaw | pcm_alaw            | `dvrip:`      |
 | Net (priv) | eseecloud    | http            |         |                                 |                     | `eseecloud:`  |

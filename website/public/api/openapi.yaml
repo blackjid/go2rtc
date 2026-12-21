@@ -844,6 +844,37 @@ paths:
           description: Stream not found
 
 
+  /api/dahua:
+    get:
+      summary: Dahua P2P sources for a device serial number
+      description: "[Source: Dahua](https://github.com/AlexxIT/go2rtc/blob/master/internal/dahua/README.md)"
+      tags: [ Discovery ]
+      parameters:
+        - name: serial
+          in: query
+          description: Device serial number
+          required: true
+          schema: { type: string }
+        - name: username
+          in: query
+          description: Device username
+          required: false
+          schema: { type: string }
+        - name: password
+          in: query
+          description: Device password
+          required: false
+          schema: { type: string }
+        - name: channels
+          in: query
+          description: Number of channels to list
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 64, default: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/discovery" }
+        "400":
+          description: Invalid parameters
+
   /api/dvrip:
     get:
       summary: DVRIP cameras discovery

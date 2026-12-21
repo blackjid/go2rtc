@@ -17,6 +17,7 @@ Some formats and protocols go2rtc supports exclusively. They have no equivalent 
 |----------------|-----------------|------------------|-------|--------|--------|---------|
 | [`alsa`]       | `pcm`           | `ioctl`          | yes   |        |        |         |
 | [`bubble`]     | -               | `http`           | yes   |        |        |         |
+| [`dahua`]      | `rtsp`          | `udp`            | yes   |        |        |         |
 | [`doorbird`]   | `mulaw`         | `http`           | yes   |        |        | yes     |
 | [`dvrip`]      | -               | `tcp`            | yes   |        |        | yes     |
 | [`echo`]       | *               | *                | yes   |        |        |         |
@@ -73,6 +74,7 @@ Some formats and protocols go2rtc supports exclusively. They have no equivalent 
 [`app`]: app/README.md
 [`bubble`]: bubble/README.md
 [`debug`]: debug/README.md
+[`dahua`]: dahua/README.md
 [`doorbird`]: doorbird/README.md
 [`dvrip`]: dvrip/README.md
 [`echo`]: echo/README.md

@@ -209,6 +209,7 @@ A summary table of all modules and features can be found [here](internal/README.
 #### private protocols
 
 - [`bubble`](internal/bubble/README.md) - Some NVR from [dvr163.com](http://help.dvr163.com/) and [eseecloud.com](http://www.eseecloud.com/).
+- [`dahua`](internal/dahua/README.md) - Dahua and KBVision cameras and NVRs by serial number, over the P2P cloud of the DMSS app.
 - [`doorbird`](internal/doorbird/README.md) - [Doorbird](https://www.doorbird.com/) devices with two-way audio.
 - [`dvrip`](internal/dvrip/README.md) - DVR-IP NVR, NetSurveillance, Sofia protocol (XMeye SDK).
 - [`eseecloud`](internal/eseecloud/README.md) - Some NVR from [dvr163.com](http://help.dvr163.com/) and [eseecloud.com](http://www.eseecloud.com/).
@@ -298,6 +299,7 @@ This is a feature when go2rtc expects to receive an incoming stream from an exte
 ### Two-way audio
 
 Supported for:
+[`dahua`](internal/dahua/README.md), 
 [`doorbird`](internal/doorbird/README.md), 
 [`dvrip`](internal/dvrip/README.md), 
 [`exec`](internal/exec/README.md), 

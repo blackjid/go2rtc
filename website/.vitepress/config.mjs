@@ -44,7 +44,7 @@ export default defineConfig({
         // second line of Telegram card (black bold), autodetect from site description
         ['meta', { property: 'og:title', content: 'go2rtc - Ultimate camera streaming application' }],
         // third line of Telegram card, autodetect from site description
-        ['meta', { property: 'og:description', content: 'Support alsa, doorbird, dvrip, eseecloud, ffmpeg, gopro, hass, hls, homekit, mjpeg, mp4, mpeg, nest, onvif, ring, roborock, rtmp, rtsp, tapo, vigi, tuya, unifi, v4l2, webrtc, wyze, xiaomi.' }],
+        ['meta', { property: 'og:description', content: 'Support alsa, dahua, doorbird, dvrip, eseecloud, ffmpeg, gopro, hass, hls, homekit, mjpeg, mp4, mpeg, nest, onvif, ring, roborock, rtmp, rtsp, tapo, vigi, tuya, unifi, v4l2, webrtc, wyze, xiaomi.' }],
         ['meta', { property: 'og:url', content: 'https://go2rtc.org/' }],
         ['meta', { property: 'og:image', content: 'https://go2rtc.org/images/logo.png' }],
         // important for Telegram - the image will be at the bottom and large
@@ -148,6 +148,7 @@ export default defineConfig({
                 items: [
                     {text: 'alsa', link: '/internal/alsa/'},
                     {text: 'bubble', link: '/internal/bubble/'},
+                    {text: 'dahua', link: '/internal/dahua/'},
                     {text: 'doorbird', link: '/internal/doorbird/'},
                     {text: 'dvrip', link: '/internal/dvrip/'},
                     {text: 'eseecloud', link: '/internal/eseecloud/'},
