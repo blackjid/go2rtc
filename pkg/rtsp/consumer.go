@@ -52,6 +52,13 @@ func (c *Conn) AddTrack(media *core.Media, codec *core.Codec, track *core.Receiv
 			}
 			c.Fire("RTSP backchannel session failed: " + err.Error())
 
+			// Reconnect closes the playing session before it dials. A custom
+			// dialer that has just failed may fail again, ex. a tunnel that
+			// takes no new connections, and the video would be lost for audio.
+			if c.dialConn != nil {
+				return
+			}
+
 			// Some cameras require backchannel in the main session.
 			// Reconnect restores previously configured tracks before PLAY.
 			if err = c.Reconnect(); err != nil {

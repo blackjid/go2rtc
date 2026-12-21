@@ -1,6 +1,7 @@
 package rtsp
 
 import (
+	"errors"
 	"io"
 	"net"
 	"testing"
@@ -76,6 +77,50 @@ func TestBackchannelUsesDialer(t *testing.T) {
 		t.Fatalf("backchannel PLAY in session %d, want 1", got)
 	}
 	waitBackchannelRTP(t, cam, mic, 1)
+
+	_ = client.Stop()
+	<-done
+}
+
+// A failed backchannel must leave the playing session alone.
+func TestBackchannelDialErrorKeepsSession(t *testing.T) {
+	cam := newFakeCamera(t, -1)
+	defer cam.ln.Close()
+
+	var retired bool
+	client := NewClientWithDialer("rtsp://tunnel/stream", func() (net.Conn, error) {
+		if retired {
+			return nil, errors.New("tunnel retired")
+		}
+		return net.Dial("tcp", cam.ln.Addr().String())
+	})
+	client.Backchannel = true
+	if err := client.Dial(); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Describe(); err != nil {
+		t.Fatal(err)
+	}
+
+	video, audio := client.Medias[0], client.Medias[1]
+	if _, err := client.GetTrack(video, video.Codecs[0]); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- client.Start() }()
+	waitPlayed(t, cam)
+
+	retired = true
+	mic := core.NewReceiver(nil, audio.Codecs[0])
+	if err := client.AddTrack(audio, audio.Codecs[0], mic); err == nil {
+		t.Fatal("AddTrack succeeded without a connection")
+	}
+
+	select {
+	case err := <-done:
+		t.Fatalf("playing session ended: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
 
 	_ = client.Stop()
 	<-done

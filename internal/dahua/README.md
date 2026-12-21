@@ -41,6 +41,7 @@ cameras. If the stream stops working with this option, remove it.
 
 - set it on one stream per camera only
 - talking opens a second realm on the tunnel, which `max_realms` does not count
+- if that realm fails to open, talk fails and the video keeps playing
 
 ## Tuning
 
