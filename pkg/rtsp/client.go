@@ -90,7 +90,7 @@ func (c *Conn) Dial() (err error) {
 	c.conn = conn
 	c.reader = bufio.NewReaderSize(conn, core.BufferSize)
 	c.session = ""
-	c.sequence = 0
+	c.sequence.Store(0)
 	c.state.Store(StateConn)
 
 	for _, conn := range c.udpConn {

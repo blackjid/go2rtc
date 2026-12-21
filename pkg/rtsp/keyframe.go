@@ -44,7 +44,7 @@ func (c *Conn) RequestKeyframe() {
 
 	switch c.Keyframe {
 	case KeyframePLAY:
-		err = c.Play()
+		err = c.keyframePlay()
 	case KeyframeReSETUP, KeyframeRePLAY:
 		err = c.keyframeSession()
 	case KeyframePLI, KeyframeFIR:
@@ -56,6 +56,19 @@ func (c *Conn) RequestKeyframe() {
 	}
 
 	c.keyframeNext.Store(time.Now().Add(keyframeInterval).UnixNano())
+}
+
+// keyframePlay repeats PLAY on the main session. It holds stateMu, so the
+// request can't land in the middle of a reconnect, where its response would be
+// taken for the response to DESCRIBE or SETUP.
+func (c *Conn) keyframePlay() error {
+	c.stateMu.Lock()
+	defer c.stateMu.Unlock()
+
+	if c.state.Load() != StatePlay {
+		return nil // PLAY will follow anyway
+	}
+	return c.Play()
 }
 
 func (c *Conn) keyframeSession() error {
