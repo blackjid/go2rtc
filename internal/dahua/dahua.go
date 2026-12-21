@@ -85,29 +85,55 @@ func (p *producer) finishNegotiate() {
 	p.negotiateMu.Unlock()
 }
 
+// lockNegotiate takes the negotiate lock for one track change, or keeps the
+// initial one. The caller must hold negotiateMu, and call done afterwards.
+//
+// The initial lock is acquired by dahuaDial before DESCRIBE and remains held
+// until Start, or until no SETUP has come for negotiateHoldGrace. Once
+// released, a track change may open a new RTSP session, so each call takes the
+// lock for its full Dial/DESCRIBE/SETUP.
+func (p *producer) lockNegotiate() (done func(), err error) {
+	if p.negotiateHeld {
+		p.holdTimer.Stop()
+		return func() { p.holdTimer.Reset(negotiateHoldGrace) }, nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), negotiateLockTimeout)
+	defer cancel()
+	if err = p.client.LockNegotiate(ctx); err != nil {
+		return nil, fmt.Errorf("negotiate lock: %w", err)
+	}
+	p.negotiateHeld = true
+	p.client.WaitSettle()
+	return p.finishNegotiateLocked, nil
+}
+
 func (p *producer) GetTrack(media *core.Media, codec *core.Codec) (*core.Receiver, error) {
 	p.negotiateMu.Lock()
 	defer p.negotiateMu.Unlock()
 
-	// The initial negotiation lock is acquired by dahuaDial before DESCRIBE
-	// and remains held until Start, or until no SETUP has come for
-	// negotiateHoldGrace. Once released, GetTrack may reconnect the RTSP
-	// client, so each call takes the lock for its full Dial/DESCRIBE/SETUP.
-	if p.negotiateHeld {
-		p.holdTimer.Stop()
-		defer p.holdTimer.Reset(negotiateHoldGrace)
-	} else {
-		ctx, cancel := context.WithTimeout(context.Background(), negotiateLockTimeout)
-		defer cancel()
-		if err := p.client.LockNegotiate(ctx); err != nil {
-			return nil, fmt.Errorf("negotiate lock: %w", err)
-		}
-		p.negotiateHeld = true
-		p.client.WaitSettle()
-		defer p.finishNegotiateLocked()
+	done, err := p.lockNegotiate()
+	if err != nil {
+		return nil, err
 	}
+	defer done()
 
 	return p.Conn.GetTrack(media, codec)
+}
+
+// AddTrack sends audio to the device. On a playing stream it opens a second
+// RTSP session, and so a second realm, to leave the video alone.
+func (p *producer) AddTrack(media *core.Media, codec *core.Codec, track *core.Receiver) error {
+	p.negotiateMu.Lock()
+	defer p.negotiateMu.Unlock()
+
+	done, err := p.lockNegotiate()
+	if err != nil {
+		return err
+	}
+	defer done()
+
+	return p.Conn.AddTrack(media, codec, track)
 }
 
 func (p *producer) Start() error {
@@ -262,11 +288,16 @@ func dahuaHandler(rawURL string) (core.Producer, error) {
 
 // options are the RTSP options after # in the source, as in rtsp:// sources.
 type options struct {
-	keyframe string
+	keyframe    string
+	backchannel bool // two-way audio
 }
 
 func parseOptions(raw string) (opts options, err error) {
 	query := streams.ParseQuery(raw)
+
+	// Off unless asked for, unlike rtsp://: it changes the requests of the
+	// video session too, and takes a realm while someone is talking.
+	opts.backchannel = query.Get("backchannel") == "1"
 
 	switch opts.keyframe = query.Get("keyframe"); opts.keyframe {
 	case "", rtsp.KeyframeNone, rtsp.KeyframePLAY:
@@ -330,12 +361,19 @@ func dahuaDial(parent context.Context, serial, user, pass, channel, subtype stri
 		return client.Dial(client.RTSPPort())
 	}
 
+	query := url.Values{"channel": {channel}, "subtype": {subtype}}
+	if opts.backchannel {
+		// makes Dahua devices offer several codecs for the incoming audio
+		query.Set("unicast", "true")
+		query.Set("proto", "Onvif")
+	}
+
 	rtspURL := (&url.URL{
 		Scheme:   "rtsp",
 		User:     url.UserPassword(user, pass),
 		Host:     "tunnel", // placeholder: the dialer decides the transport
 		Path:     "/cam/realmonitor",
-		RawQuery: url.Values{"channel": {channel}, "subtype": {subtype}}.Encode(),
+		RawQuery: query.Encode(),
 	}).String()
 
 	log.Debug().Str("serial", serial).Str("channel", channel).Str("subtype", subtype).
@@ -346,6 +384,7 @@ func dahuaDial(parent context.Context, serial, user, pass, channel, subtype stri
 	conn.Timeout = 15 * time.Second
 	conn.CmdTimeout = rtspCmdTimeout
 	conn.Keyframe = opts.keyframe
+	conn.Backchannel = opts.backchannel
 	conn.Listen(func(msg any) {
 		if s, ok := msg.(string); ok {
 			log.Debug().Str("serial", serial).Str("channel", channel).Msgf("[dahua] %s", s)

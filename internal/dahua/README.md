@@ -33,6 +33,15 @@ streams:
   camera1: dahua://username:password@SERIAL?channel=1&subtype=0#keyframe=play
 ```
 
+### Two-way audio
+
+Add `#backchannel=1` to send microphone audio to the camera. Experimental: not
+yet confirmed on a device over P2P, and an NVR may not pass talk on to its
+cameras. If the stream stops working with this option, remove it.
+
+- set it on one stream per camera only
+- talking opens a second realm on the tunnel, which `max_realms` does not count
+
 ## Tuning
 
 - `max_realms` caps how many streams share one P2P tunnel; beyond the cap an

@@ -68,6 +68,8 @@ func TestParseOptions(t *testing.T) {
 	}{
 		{raw: ""},
 		{raw: "keyframe=play", want: options{keyframe: "play"}},
+		{raw: "backchannel=1#keyframe=play", want: options{keyframe: "play", backchannel: true}},
+		{raw: "backchannel=0"},
 		{raw: "keyframe=0", want: options{keyframe: "0"}},
 		{raw: "keyframe=resetup", bad: true},
 	}

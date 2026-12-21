@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AlexxIT/go2rtc/pkg/core"
 	"github.com/AlexxIT/go2rtc/pkg/tcp"
 )
 
@@ -33,6 +34,51 @@ func TestClientDialerCalledForEveryDial(t *testing.T) {
 		}
 		_ = client.conn.Close()
 	}
+}
+
+// The separate backchannel session must use the dialer too: the host in the uri
+// is a placeholder and can't be reached.
+func TestBackchannelUsesDialer(t *testing.T) {
+	cam := newFakeCamera(t, -1)
+	defer cam.ln.Close()
+
+	client := NewClientWithDialer("rtsp://tunnel/stream", func() (net.Conn, error) {
+		return net.Dial("tcp", cam.ln.Addr().String())
+	})
+	client.Backchannel = true
+	if err := client.Dial(); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Describe(); err != nil {
+		t.Fatal(err)
+	}
+
+	var video, audio *core.Media
+	for _, media := range client.Medias {
+		if media.Direction == core.DirectionSendonly {
+			audio = media
+		} else {
+			video = media
+		}
+	}
+	if _, err := client.GetTrack(video, video.Codecs[0]); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- client.Start() }()
+	waitPlayed(t, cam)
+
+	mic := core.NewReceiver(nil, audio.Codecs[0])
+	if err := client.AddTrack(audio, audio.Codecs[0], mic); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitPlayed(t, cam); got != 1 {
+		t.Fatalf("backchannel PLAY in session %d, want 1", got)
+	}
+	waitBackchannelRTP(t, cam, mic, 1)
+
+	_ = client.Stop()
+	<-done
 }
 
 func TestClientCommandTimeout(t *testing.T) {
